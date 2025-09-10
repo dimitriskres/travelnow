@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Travel AI Assistant</title>
+  <style>
+    :root{
+      --bg:#0b111b;--panel:#0f172a;--subtle:#0b1220;--text:#e5e7eb;--muted:#94a3b8;--primary:#2563eb;--accent:#0ea5e9;--success:#10b981;--danger:#ef4444;--border:#1f2937;
+      --card-width: 360px; --gap: 14px; --radius:14px; --shadow: 0 8px 24px rgba(0,0,0,.25);
+      --composer-h: 56px; --header-h: 56px; --thread-input-h: 60px;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;background:var(--bg);color:var(--text);font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,sans-serif}
+    a{color:var(--accent);text-decoration:none}
+    a:hover{text-decoration:underline}
+    button{cursor:pointer;color:#fff}
+    .hidden{display:none!important}
+    .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+    .icon{display:inline-block;vertical-align:middle;color:inherit}
+    .spinner{width:1.25em;height:1.25em;border:3px solid rgba(255,255,255,.25);border-top-color:var(--accent);border-radius:50%;animation:spin 1s linear infinite;margin:auto}
+    @keyframes spin{to{transform:rotate(360deg)}}
+
+    .page{min-height:100vh}
+
+    /* Page 1 */
+    .center-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+    .center-col{display:flex;flex-direction:column;align-items:flex-start;gap:8px;max-width:900px;width:fit-content}
+    .label{font-weight:600;letter-spacing:.02em;text-align:left}
+    .row{display:flex;gap:8px;align-items:stretch;justify-content:flex-start;width:100%}
+    .thread-input{height:var(--thread-input-h);width:min(70vw,520px);padding:14px 16px;border-radius:var(--radius);border:1px solid var(--border);background:var(--subtle);color:var(--text);
+      font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:22px;letter-spacing:.35em;text-transform:uppercase;text-align:center}
+    .thread-input::placeholder{color:var(--muted)}
+    .thread-input:disabled{opacity:.6}
+    .go-btn{height:var(--thread-input-h);width:var(--thread-input-h);border-radius:12px;background:var(--primary);border:1px solid #1e40af;color:#fff;font-weight:700;font-size:18px;box-shadow:var(--shadow);
+      display:grid;place-items:center}
+    .go-btn[disabled]{opacity:.8;cursor:not-allowed}
+
+    /* Page 2 */
+    #page2{display:flex;flex-direction:column;height:100vh}
+    .header{position:sticky;top:0;height:var(--header-h);display:flex;align-items:center;gap:10px;padding:8px 12px;background:linear-gradient(180deg,var(--panel),rgba(15,23,42,.92));border-bottom:1px solid var(--border);z-index:10}
+    .left-group{display:flex;align-items:center;gap:10px}
+    .right-group{display:flex;align-items:center;gap:10px;margin-left:auto}
+    .icon-btn{min-width:40px;height:40px;display:grid;place-items:center;border-radius:10px;border:1px solid var(--border);background:rgba(148,163,184,.12);color:#fff}
+    .thread-btn{padding: 1px 6px;height:40px;display:grid;place-items:center;border:1px solid var(--border);border-radius:10px;background:rgba(148,163,184,.12);color:#fff;cursor:pointer;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:16px;letter-spacing:0.1em;}
+
+    /* Chat */
+    .chat{flex:1;overflow:auto;padding:16px 16px 96px;display:flex;flex-direction:column;gap:16px}
+    .row-msg{display:flex;gap:10px}
+    .row-msg.ai{justify-content:flex-start}
+    .row-msg.user{justify-content:flex-end}
+    .bubble{max-width:min(800px,80%);padding:12px 14px;border-radius:16px;line-height:1.4}
+    .ai .bubble{background:#0f172a;border:1px solid var(--border)}
+    .user .bubble{background:#1e293b;border:1px solid #0b1220}
+    /* Respect newlines in bubbles */
+    .ai .bubble, .user .bubble { white-space: pre-wrap; }
+
+    /* Offer/Order cards */
+    .cards{display:flex;gap:var(--gap);flex-wrap:nowrap;align-items:stretch}
+    @media (max-width: 860px){ .cards{flex-wrap:wrap} .card{width:100%} }
+    .card{width:var(--card-width);background:#0f172a;border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:12px;display:flex;flex-direction:column;gap:10px;overflow:hidden}
+    .card-head{display:flex;align-items:center}
+    .card-title{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .card-price{margin-left:auto;font-weight:700}
+    .subtle{color:var(--muted);font-size:12px}
+
+    .flights{display:flex;flex-direction:column;gap:10px;flex:1;min-height:0}
+    .flight{display:grid;grid-template-columns:auto 1fr auto;grid-template-rows:auto auto auto;gap:6px;padding:10px;border-radius:12px;background:#0b1220;border:1px solid var(--border)}
+    .fcell{display:flex;align-items:center;justify-content:center}
+    .fcell.date{font-size:12px;color:var(--muted)}
+    .fcell.code{font-weight:800;font-size:18px}
+    .fcell.time{font-size:12px;color:var(--muted)}
+    .fcell.dur{font-size:13px;color:#d1d5db;justify-content:center;text-align:center}
+    .fcell.line{position:relative;height:100%}
+    .fline{height:2px;width:100%;background:#ffffff;border-radius:999px}
+
+    .actions{display:flex;gap:10px;margin-top:auto}
+    .actions .btn-action{flex:1;height:40px;border:none;border-radius:10px;font-weight:700;color:#00100a}
+    .btn-book{background:var(--success)}
+    .btn-svc{background:var(--accent)}
+
+    .persons{display:flex;flex-direction:column;gap:8px}
+    .person-row{display:flex;gap:8px;justify-content:space-between;background:#0b1220;border:1px solid var(--border);border-radius:10px;padding:8px}
+    .download{height:40px;border:none;border-radius:10px;background:var(--primary);color:#fff;font-weight:700;display:grid;place-items:center}
+
+    /* Composer */
+    .composer{position:sticky;bottom:0;padding:4px 8px 8px 8px;background:linear-gradient(180deg,rgba(15,23,42,.88),rgba(15,23,42,.96));display:flex;flex-direction:column;gap:8px;z-index:10}
+    .chips{display:flex;flex-wrap:wrap;gap:8px}
+    .chip{display:flex;align-items:center;gap:8px;background:rgba(148,163,184,.18);border:1px solid var(--border);border-radius:999px;padding:6px 10px;font-size:12px;color:#fff;cursor:pointer}
+    .chip .x{font-weight:900;opacity:.8}
+    .controls{display:flex;align-items:center;gap:8px}
+    .controls .icon-btn{width:var(--composer-h);height:var(--composer-h)}
+    .controls textarea{flex:1;height:var(--composer-h);resize:none;border-radius:12px;border:1px solid var(--border);background:#0b1220;color:#fff;padding:12px 14px;outline:none;font:inherit}
+    .controls textarea:disabled{opacity:.7}
+
+    /* Accommodation */
+    .hotel-subtitle{font-size:12px;color:var(--muted);margin-top:-4px}
+    .rooms{display:flex;flex-direction:column;gap:8px}
+    .room-container{display:flex;align-items:center;gap:8px}
+    .room-row{flex:1;display:flex;flex-direction:column;justify-content:space-between;background:#0b1220;border:1px solid var(--border);border-radius:10px;padding:8px}
+    .room-details{flex:1;display:flex;flex-direction:column;min-width:0}
+    .room-name{text-align:left;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .room-price{text-align:left;margin-top:4px;font-size:13px;color:#d1d5db}
+    .room-add{background:var(--success);color:black;border:none;border-radius:10px;display:flex;align-items:center;justify-content:center;cursor:pointer;aspect-ratio:0.9/1;height:90%;flex-shrink:0;font-size:26px;font-weight:bold}
+    .room-add svg { pointer-events: none; }
+  </style>
+</head>
+<body>
+  <section id="page1" class="page">
+    <div class="center-wrap">
+      <div class="center-col">
+        <label for="threadInput" class="label">Input Thread ID:</label>
+        <div class="row">
+          <input id="threadInput" class="thread-input" placeholder="AB12" maxlength="4" autocomplete="off" inputmode="latin" pattern="[A-Z0-9]{4}" />
+          <button id="goBtn" class="go-btn">GO</button>
+        </div>
+        <!-- error inserted dynamically here to avoid extra gap -->
+        <a href="#" id="noThread" class="below-link">I don't have one</a>
+      </div>
+    </div>
+  </section>
+
+  <section id="page2" class="page hidden">
+    <header class="header">
+      <div class="left-group">
+        <button id="backBtn" class="icon-btn" title="Back" aria-label="Back">
+          <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+        </button>
+      </div>
+      <div class="right-group">
+        <div id="threadChip" class="thread-btn" title="Click to copy"></div>
+        <button id="newBtn" class="icon-btn">NEW</button>
+      </div>
+    </header>
+
+    <main id="chat" class="chat" aria-live="polite"></main>
+
+    <footer class="composer">
+      <div id="chips" class="chips"></div>
+      <div class="controls">
+        <input id="filePicker" type="file" class="sr-only" multiple />
+        <button id="attachBtn" class="icon-btn" title="Attach file" aria-label="Attach">
+          <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 1 1 5.66 5.66L9.88 17.17a2 2 0 1 1-2.83-2.83l8.49-8.49"></path></svg>
+        </button>
+        <textarea id="composer" placeholder="Type your message..."></textarea>
+        <button id="sendBtn" class="icon-btn" title="Send" aria-label="Send">
+          <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+        </button>
+      </div>
+    </footer>
+  </section>
+
+  <script>
+  ;(() => {
+    const API_BASE = ''
+    const qs = (sel, el=document) => el.querySelector(sel)
+
+    // Elements — Page 1
+    const page1 = qs('#page1')
+    const threadInput = qs('#threadInput')
+    const goBtn = qs('#goBtn')
+    const noThread = qs('#noThread')
+
+    // Elements — Page 2
+    const page2 = qs('#page2')
+    const chat = qs('#chat')
+    const backBtn = qs('#backBtn')
+    const newBtn = qs('#newBtn')
+    const threadChip = qs('#threadChip')
+    const chips = qs('#chips')
+    const attachBtn = qs('#attachBtn')
+    const filePicker = qs('#filePicker')
+    const composer = qs('#composer')
+    const sendBtn = qs('#sendBtn')
+
+    // State
+    let threadId = null
+    let waiting = false
+    let attachedFiles = [] // File objects we manage (not filePicker FileList)
+
+    // Utilities
+    const uppercaseInput = (e)=>{ const s=e.target.selectionStart, t=e.target.selectionEnd; e.target.value=e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,''); e.target.setSelectionRange(s,t) }
+    const validateThreadId = (id)=>/^[A-Z0-9]{4}$/.test(id)
+    const zero = (n)=>String(n).padStart(2,'0')
+    const fmtDate = (iso)=>{ const d=new Date(iso); return `${zero(d.getDate())}/${zero(d.getMonth()+1)}` }
+    const fmtTime = (iso)=>{ const d=new Date(iso); return `${zero(d.getHours())}:${zero(d.getMinutes())}` }
+    const fmtDuration = (a,b)=>{ const A=new Date(a).getTime(), B=new Date(b).getTime(); const m=Math.max(0,Math.round((B-A)/60000)); const h=Math.floor(m/60), mm=m%60; return `${zero(h)} Hours ${zero(mm)} Minutes` }
+
+    const setBtnLoading = (btn, loading, label)=>{
+      // Special handling for the icon-only Send button: keep/restores SVG instead of text
+      if (btn === sendBtn) {
+        if (loading) {
+          if (!btn.dataset.iconHtml) btn.dataset.iconHtml = btn.innerHTML; // store once
+          btn.disabled = true;
+          btn.innerHTML = '<div class="spinner"></div>';
+        } else {
+          btn.disabled = false;
+          btn.innerHTML = btn.dataset.iconHtml || btn.innerHTML; // restore SVG
+        }
+        return;
+      }
+      // Default behavior for text buttons (GO / NEW / downloads)
+      if(loading){ btn.disabled = true; btn.dataset.label = label || btn.textContent; btn.innerHTML = '<div class="spinner"></div>' }
+      else { btn.disabled = false; btn.textContent = btn.dataset.label || label || btn.textContent }
+    }
+
+    function insertError(msg){
+      let el = qs('#threadError')
+      if(msg){
+        if(!el){ el=document.createElement('div'); el.id='threadError'; el.style.color='var(--danger)'; el.style.marginTop='4px'; page1.querySelector('.center-col').insertBefore(el, noThread) }
+        el.textContent = msg
+      } else if(el) { el.remove() }
+    }
+
+    // API calls
+    const apiCreateThread = async()=>{
+      const r = await fetch(`${API_BASE}/ics/threads`, {method:'POST'}); if(!r.ok) throw 0; return r.json()
+    }
+    const apiGetInteractions = async(id)=>{
+      const r = await fetch(`${API_BASE}/ics/threads/${encodeURIComponent(id)}/interactions`); if(!r.ok) throw 0; return r.json()
+    }
+    const apiSendMessage = async(id, text, files)=>{
+      const r = await fetch(`${API_BASE}/ics/threads/${encodeURIComponent(id)}/messages`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({text, files})}); if(!r.ok) throw 0; return r.json()
+    }
+    const apiAviationDownloadOrder = async(orderId)=>{
+      const r = await fetch(`${API_BASE}/api/aviation/orders/${encodeURIComponent(orderId)}/export`); if(!r.ok) throw 0; return r.blob()
+    }
+    const apiAccommodationDownloadOrder = async(reference)=>{
+      const r = await fetch(`${API_BASE}/api/accommodation/orders/${encodeURIComponent(reference)}/export`); if(!r.ok) throw 0; return r.blob()
+    }
+
+    // Rendering
+    function clearChat(){ chat.innerHTML = '' }
+
+    function addAIBubble(text){
+      const row=document.createElement('div'); row.className='row-msg ai'
+      const bubble=document.createElement('div'); bubble.className='bubble'; bubble.textContent = text
+      row.appendChild(bubble); chat.appendChild(row); chat.scrollTop = chat.scrollHeight
+    }
+
+    function addUserBubble(text, files){
+      const row=document.createElement('div'); row.className='row-msg user'
+      const bubble=document.createElement('div'); bubble.className='bubble'; bubble.textContent = text
+      if(files && files.length){
+        const list=document.createElement('div'); list.className='attachments'
+        files.forEach(f=>{ const pill=document.createElement('div'); pill.className='attach-pill'; pill.textContent=f.name; list.appendChild(pill) })
+        bubble.appendChild(list)
+      }
+      row.appendChild(bubble); chat.appendChild(row); chat.scrollTop = chat.scrollHeight
+    }
+
+    function renderCards(cards){
+      if(!cards || !cards.length) return;
+
+      // Flight offers (up to 3)
+      const offers = cards.filter(c=>c.type==='aviation_offer').slice(0,3);
+      // Accommodation hotels (up to 3), accept both spellings
+      const hotels = cards.filter(c=> c.type==='accommodation_hotel' || c.type==='accomodation_hotel').slice(0,3);
+
+      if(offers.length){
+        const row=document.createElement('div'); row.className='row-msg ai';
+        const wrap=document.createElement('div'); wrap.className='cards';
+        offers.forEach(c=> wrap.appendChild(renderOfferCard(c.info)));
+        row.appendChild(wrap); chat.appendChild(row);
+      }
+
+      if(hotels.length){
+        const row=document.createElement('div'); row.className='row-msg ai';
+        const wrap=document.createElement('div'); wrap.className='cards';
+        hotels.forEach(c=> wrap.appendChild(renderHotelCard(c.info)));
+        row.appendChild(wrap); chat.appendChild(row);
+      }
+
+      // Render remaining single cards, one-per-row
+      cards.filter(c=> c.type!=='aviation_offer' && c.type!=='accommodation_hotel' && c.type!=='accomodation_hotel').forEach(c=>{
+        const row=document.createElement('div'); row.className='row-msg ai';
+        let el;
+        if(c.type==='aviation_order') el = renderOrderCard(c.info);
+        else if(c.type==='accommodation_order' || c.type==='accomodation_order') el = renderAccommodationOrderCard(c.info);
+        else { el = document.createElement('div'); el.className='card'; el.textContent = c.type; }
+        const wrap=document.createElement('div'); wrap.className='cards'; wrap.appendChild(el);
+        row.appendChild(wrap); chat.appendChild(row);
+      });
+    }
+
+    function renderOfferCard(info){
+      const { title, offer } = info
+      const card = document.createElement('div'); card.className='card'
+      const head=document.createElement('div'); head.className='card-head'
+      const ct=document.createElement('div'); ct.className='card-title'; ct.textContent=title
+      const cp=document.createElement('div'); cp.className='card-price'; cp.textContent=`${offer.price} ${offer.currency}`
+      head.append(ct,cp); card.appendChild(head)
+
+      const flights=document.createElement('div'); flights.className='flights'
+      ;(offer.flights||[]).forEach(f=> flights.appendChild(renderFlight(f)))
+      card.appendChild(flights)
+
+      const actions=document.createElement('div'); actions.className='actions'
+      const b1=document.createElement('button'); b1.className='btn-action btn-book'; b1.textContent='Book'; b1.onclick=()=>{ composer.value=`I want to book the offer ${offer.id}`; composer.focus() }
+      const b2=document.createElement('button'); b2.className='btn-action btn-svc'; b2.textContent='Services'; b2.onclick=()=>{ composer.value=`What are the services for ${offer.id}?`; composer.focus() }
+      actions.append(b1,b2); card.appendChild(actions)
+
+      return card
+    }
+
+    function renderFlight(f){
+      const block=document.createElement('div'); block.className='flight'
+      const leftDate = cell('date', fmtDate(f.depart_datetime))
+      const leftCode = cell('code', f.depart_place_airport_code); leftCode.title = `${f.depart_place_airport_name} — ${f.depart_place_city_name}`
+      const leftTime = cell('time', fmtTime(f.depart_datetime))
+
+      const midDur = cell('dur', fmtDuration(f.depart_datetime, f.arrive_datetime))
+      const midLine = cell('line'); const line=document.createElement('div'); line.className='fline'; midLine.appendChild(line)
+      const midEmpty = cell('time','')
+
+      const rightDate = cell('date', fmtDate(f.arrive_datetime))
+      const rightCode = cell('code', f.arrive_place_airport_code); rightCode.title = `${f.arrive_place_airport_name} — ${f.arrive_place_city_name}`
+      const rightTime = cell('time', fmtTime(f.arrive_datetime))
+
+      block.append(leftDate, midDur, rightDate, leftCode, midLine, rightCode, leftTime, midEmpty, rightTime)
+      return block
+
+      function cell(cls, text=''){ const el=document.createElement('div'); el.className=`fcell ${cls}`; el.textContent=text; return el }
+    }
+
+    function renderOrderCard(info){
+      const { order } = info
+      const card=document.createElement('div'); card.className='card'
+      const head=document.createElement('div'); head.className='card-head'
+      const ct=document.createElement('div'); ct.className='card-title'; ct.textContent=order.reference
+      const cp=document.createElement('div'); cp.className='card-price'; cp.textContent=`${order.price} ${order.currency}`
+      head.append(ct,cp); card.appendChild(head)
+
+      const persons=document.createElement('div'); persons.className='persons'
+      ;(order.persons||[]).forEach(p=>{ const r=document.createElement('div'); r.className='person-row'; const nm=document.createElement('div'); nm.textContent=`${p.name_last}, ${p.name_given}`; const db=document.createElement('div'); db.className='subtle'; db.textContent=p.birth_date; r.append(nm,db); persons.appendChild(r) })
+      card.appendChild(persons)
+
+      const dl=document.createElement('button'); dl.className='download'; dl.textContent='Download PDF'
+      dl.onclick=async()=>{ try{ setBtnLoading(dl,true,'Download PDF'); const blob=await apiAviationDownloadOrder(order.id); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=`${order.reference||'order'}.pdf`; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url) } finally { setBtnLoading(dl,false,'Download PDF') } }
+      card.appendChild(dl)
+
+      return card
+    }
+
+    // ===== Accommodation helpers =====
+    function parseRequestedRooms(text){
+      const set = new Set();
+      const re = /(I want to book room | and )(\S+)/g;
+      let m; while((m=re.exec(text))){ set.add(m[2]) }
+      return set;
+    }
+    function handleAddRoom(hotelKey, roomId){
+      const text = composer.value.trim();
+      const requested = parseRequestedRooms(text);
+
+      // already requested? do nothing
+      if(requested.has(String(roomId))) return;
+
+      // enforce same-hotel if something already selected via button
+      const existingHotel = composer.dataset.hotelKey || '';
+      if(requested.size > 0){
+        if(!existingHotel){
+          // If user typed rooms manually before, we can't infer hotel; block to be safe
+          return;
+        }
+        if(existingHotel !== String(hotelKey)) return; // different hotel → do nothing
+      }
+
+      // add text
+      if(!/^I want to book room /.test(text)){
+        composer.value = `I want to book room ${roomId}`;
+        composer.dataset.hotelKey = String(hotelKey);
+      } else {
+        composer.value = text + ` and ${roomId}`;
+      }
+      composer.focus();
+    }
+
+    // === Accommodation UI ===
+    function renderHotelCard(info){
+      const { hotel } = info;
+      const card=document.createElement('div'); card.className='card';
+
+      const head=document.createElement('div'); head.className='card-head';
+      const titleWrap=document.createElement('div'); titleWrap.style.display='flex'; titleWrap.style.flexDirection='column'; titleWrap.style.gap='2px';
+      const title=document.createElement('div'); title.className='card-title'; title.textContent=hotel.name;
+      const subtitle=document.createElement('div'); subtitle.className='hotel-subtitle'; subtitle.textContent=hotel.city_name || hotel.city || '';
+      titleWrap.append(title, subtitle); head.append(titleWrap); card.appendChild(head);
+
+      const rooms=document.createElement('div'); rooms.className='rooms';
+      const hotelKey = hotel.id ?? hotel.name ?? '';
+
+      (hotel.rooms||[]).forEach(r=>{
+        const roomId = r.id ?? r.room_id ?? '';
+
+        const container=document.createElement('div'); container.className='room-container';
+
+        const details=document.createElement('div'); details.className='room-details';
+        const row=document.createElement('div'); row.className='room-row';
+        const name=document.createElement('div'); name.className='room-name'; name.textContent=r.name;
+        const price=document.createElement('div'); price.className='room-price'; price.textContent=`${r.price} ${r.currency}`;
+        row.append(name,price);
+        details.appendChild(row);
+
+        const addBtn=document.createElement('button');
+        addBtn.className='room-add';
+        addBtn.type='button';
+        addBtn.title=`Add room ${r.id}`;
+        addBtn.innerHTML = `
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" 
+              viewBox="0 0 24 24" fill="none" stroke="black" 
+              stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="12" y1="5" x2="12" y2="19"/>
+            <line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>`;
+
+        addBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          handleAddRoom(hotelKey, roomId);
+        });
+
+        container.append(details, addBtn);
+        rooms.appendChild(container);
+      });
+      card.appendChild(rooms);
+
+      return card;
+    }
+
+    function renderAccommodationOrderCard(info){
+      const { order } = info;
+      const card=document.createElement('div'); card.className='card';
+      const head=document.createElement('div'); head.className='card-head';
+      const ct=document.createElement('div'); ct.className='card-title'; ct.textContent=order.reference;
+      const cp=document.createElement('div'); cp.className='card-price'; cp.textContent=`${order.price} ${order.currency}`;
+      head.append(ct,cp); card.appendChild(head);
+
+      // no persons list for accommodation
+      const dl=document.createElement('button'); dl.className='download'; dl.textContent='Download PDF';
+      dl.onclick=async()=>{ try{ setBtnLoading(dl,true,'Download PDF'); const blob=await apiAccommodationDownloadOrder(order.reference); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=`${order.reference||'order'}.pdf`; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url) } finally { setBtnLoading(dl,false,'Download PDF') } }
+      card.appendChild(dl);
+
+      return card;
+    }
+
+    function renderInteraction(inter){
+      addUserBubble(inter?.request?.text||'', inter?.request?.files||[])
+      renderCards(inter?.response?.cards||[])
+      addAIBubble(inter?.response?.text||'')
+    }
+
+    function gotoPage2(id){ threadId=id; threadChip.textContent=id; page1.classList.add('hidden'); page2.classList.remove('hidden') }
+
+    // Chips handling
+    function refreshChips(){
+      chips.innerHTML=''
+      attachedFiles.forEach((f,idx)=>{
+        const c=document.createElement('div'); c.className='chip'; c.title='Click to remove'; c.innerHTML = `<span>${f.name}</span><span class="x">×</span>`
+        c.onclick=()=>{ attachedFiles.splice(idx,1); refreshChips() }
+        chips.appendChild(c)
+      })
+    }
+
+    // Clipboard for thread id
+    threadChip.addEventListener('click', async ()=>{ try{ await navigator.clipboard.writeText(threadId||'') ; const old=threadChip.textContent; threadChip.textContent='Copied!'; setTimeout(()=>{ threadChip.textContent=old }, 900) }catch{} })
+
+    // Page 1 events
+    threadInput.addEventListener('input', uppercaseInput)
+    threadInput.addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ e.preventDefault(); goBtn.click() } })
+
+    goBtn.addEventListener('click', async ()=>{
+      const id=(threadInput.value||'').trim().toUpperCase()
+      if(!validateThreadId(id)){ insertError('Please enter exactly 4 characters: A-Z or 0-9.'); return }
+      insertError('')
+      try{
+        setBtnLoading(goBtn,true,'GO')
+        const data = await apiGetInteractions(id)
+        if (data.interactions.length == 0) { insertError('Thread invalid or empty.'); return; }
+        gotoPage2(id)
+        clearChat(); (data.interactions||[]).forEach(renderInteraction)
+      }catch{ insertError('Could not load that thread. Check the ID and try again.') }
+      finally{ setBtnLoading(goBtn,false,'GO') }
+    })
+
+    noThread.addEventListener('click', async (e)=>{
+      e.preventDefault()
+      try{
+        noThread.textContent='Creating…'; noThread.style.pointerEvents='none'
+        const { id } = await apiCreateThread()
+        gotoPage2(id)
+        clearChat(); addAIBubble('Hello, I am your travel assistant. I can search for, describe, and book flights for you. How can I help?')
+      }catch{ insertError('Could not create a new thread right now.') }
+      finally{ noThread.textContent="I don't have one"; noThread.style.pointerEvents='' }
+    })
+
+    // Page 2 events
+    backBtn.addEventListener('click', ()=>{ page2.classList.add('hidden'); page1.classList.remove('hidden'); threadInput.focus() })
+
+    newBtn.addEventListener('click', async ()=>{
+      try{ setBtnLoading(newBtn,true,'NEW'); const { id } = await apiCreateThread(); gotoPage2(id); clearChat(); addAIBubble('Hello, I am your travel assistant. I can search for, describe, and book flights for you. How can I help?') }
+      catch{} finally{ setBtnLoading(newBtn,false,'NEW') }
+    })
+
+    attachBtn.addEventListener('click', ()=> filePicker.click())
+    filePicker.addEventListener('change', ()=>{ if(filePicker.files?.length){ attachedFiles = attachedFiles.concat(Array.from(filePicker.files)); refreshChips(); filePicker.value='' } })
+
+    async function doSend(){
+      if(waiting) return
+      const raw = composer.value
+      const text = raw.replace(/\s+/g,' ').trim()
+      if(!text && (!attachedFiles || !attachedFiles.length)) return
+      waiting = true
+      setBtnLoading(sendBtn,true,'SEND')
+      try{
+        // Build payload
+        const filesPayload = []
+        for(const f of (attachedFiles||[])){
+          const data = await new Promise((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>{ const s=String(fr.result); const i=s.indexOf(','); res(i>=0?s.slice(i+1):s) }; fr.onerror=rej; fr.readAsDataURL(f) })
+          filesPayload.push({ name:f.name, mime:f.type||null, data })
+        }
+        // Optimistic render
+        addUserBubble(text, attachedFiles.map(f=>({name:f.name})))
+        // Clear input + chips immediately; user can continue typing new stuff while waiting
+        composer.value=''
+        delete composer.dataset.hotelKey;
+        attachedFiles=[]
+        refreshChips()
+
+        const res = await apiSendMessage(threadId, text||null, filesPayload)
+        renderCards(res.cards || [])
+        addAIBubble(res.text || '')
+      } catch { addAIBubble('Sorry — your message could not be delivered. Please try again.') }
+      finally { waiting=false; setBtnLoading(sendBtn,false,'SEND') }
+    }
+
+    sendBtn.addEventListener('click', doSend)
+    composer.addEventListener('keydown', (e)=>{ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); doSend() } })
+
+    // Init
+    threadInput.focus()
+  })()
+  </script>
+</body>
+</html>

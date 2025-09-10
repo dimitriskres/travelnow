@@ -1,0 +1,13 @@
+aiohttp
+aiocache
+more-itertools
+orjson
+openai
+asyncpg
+pydantic
+tzdata
+fastapi[standard]
+fastmcp
+playwright 
+qrcode
+pillow
